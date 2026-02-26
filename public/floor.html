@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Floor</title>
+</head>
+<body>
+
+<h1 id="title">Floor</h1>
+
+<button onclick="goBack()">← Back</button>
+
+<div id="addRoomContainer"></div>
+
+<hr>
+
+<ul id="rooms"></ul>
+
+<!-- ===== MODAL ===== -->
+<div id="roomModal" style="display:none; border:1px solid black; padding:10px; margin-top:10px;">
+  <h3>Add room</h3>
+
+  <input id="roomName" placeholder="Room name (e.g. 101)"><br><br>
+  <input id="roomOrder" type="number" placeholder="Order on floor"><br><br>
+  <input id="roomDesc" placeholder="Description"><br><br>
+
+  <button onclick="submitRoom()">Save</button>
+  <button onclick="closeRoomModal()">Cancel</button>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+if (!token) window.location.href = '/';
+
+function parseJwt(token) {
+  return JSON.parse(atob(token.split('.')[1]));
+}
+
+const user = parseJwt(token);
+const floorId = new URLSearchParams(location.search).get('floorId');
+
+function goBack() {
+  history.back();
+}
+
+/* ===== SHOW ADD ROOM BUTTON BASED ON ROLE ===== */
+
+if (user.role !== 'USER') {
+  document.getElementById('addRoomContainer').innerHTML =
+    `<button onclick="openRoomModal()">Add room</button>`;
+}
+
+/* ===== LOAD ROOMS ===== */
+
+async function loadRooms() {
+  const res = await fetch(`/api/floors/${floorId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  const data = await res.json();
+
+  const ul = document.getElementById('rooms');
+  ul.innerHTML = '';
+
+  if (data.length === 0) {
+    document.getElementById('title').innerText = 'Floor';
+    ul.innerHTML = '<li>No rooms yet</li>';
+    return;
+  }
+
+  document.getElementById('title').innerText =
+    `Floor ${data[0].floor_number}`;
+
+  let hasRooms = false;
+
+  data.forEach(r => {
+    if (r.room_id) {
+      hasRooms = true;
+
+      ul.innerHTML += `
+        <li>
+          ${r.room_name}
+
+          ${
+            user.role !== 'USER'
+              ? `<button onclick="deleteRoom(${r.room_id})">Delete</button>`
+              : ''
+          }
+
+        </li>
+      `;
+    }
+  });
+
+  if (!hasRooms) {
+    ul.innerHTML = '<li>No rooms yet</li>';
+  }
+}
+
+/* ===== DELETE ROOM ===== */
+
+async function deleteRoom(roomId) {
+
+  if (user.role === 'USER') {
+    alert("Access denied");
+    return;
+  }
+
+  if (!confirm('Delete this room?')) return;
+
+  const res = await fetch(`/api/rooms/${roomId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  if (res.ok) {
+    loadRooms();
+  } else {
+    alert('Failed to delete room');
+  }
+}
+
+/* ===== MODAL ===== */
+
+function openRoomModal() {
+
+  if (user.role === 'USER') {
+    alert("Access denied");
+    return;
+  }
+
+  document.getElementById('roomModal').style.display = 'block';
+}
+
+function closeRoomModal() {
+  document.getElementById('roomModal').style.display = 'none';
+}
+
+async function submitRoom() {
+
+  if (user.role === 'USER') {
+    alert("Access denied");
+    return;
+  }
+
+  const name = document.getElementById('roomName').value;
+  const order_index = document.getElementById('roomOrder').value;
+  const description = document.getElementById('roomDesc').value;
+
+  const res = await fetch(`/api/floors/${floorId}/rooms`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ name, order_index, description })
+  });
+
+  if (res.ok) {
+    closeRoomModal();
+    loadRooms();
+  } else {
+    alert('Failed to add room');
+  }
+}
+
+loadRooms();
+</script>
+
+</body>
+</html>

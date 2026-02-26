@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Building structure</title>
+</head>
+<body>
+
+<h1>Building structure</h1>
+
+<button onclick="goBack()">← Back</button>
+<button onclick="logout()">Logout</button>
+
+<hr>
+
+<div id="addFloorContainer"></div>
+
+<div id="floors"></div>
+
+<!-- MODAL: ADD FLOOR -->
+<div id="floorModal" style="display:none; position:fixed; top:25%; left:40%; background:#fff; border:1px solid #000; padding:20px;">
+  <h3>Add floor</h3>
+  <input id="floorNumber" placeholder="Floor number"><br><br>
+  <input id="floorDescription" placeholder="Description"><br><br>
+  <input id="floorBarriers" placeholder="Barriers"><br><br>
+  <input id="floorNotes" placeholder="Notes"><br><br>
+
+  <button onclick="submitFloor()">Save</button>
+  <button onclick="closeFloorModal()">Cancel</button>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+if (!token) window.location.href = '/';
+
+function parseJwt(token) {
+  return JSON.parse(atob(token.split('.')[1]));
+}
+
+const user = parseJwt(token);
+const buildingId = new URLSearchParams(location.search).get('buildingId');
+
+function logout() {
+  localStorage.removeItem('token');
+  window.location.href = '/';
+}
+
+function goBack() {
+  window.location.href = 'buildings.html';
+}
+
+/* ===== ADD FLOOR BUTTON (ROLE CONTROL) ===== */
+
+if (user.role !== 'USER') {
+  document.getElementById('addFloorContainer').innerHTML =
+    `<button onclick="openFloorModal()">Add floor</button>`;
+}
+
+/* ===== FLOORS ===== */
+
+async function loadStructure() {
+  const res = await fetch(`/api/buildings/${buildingId}/structure`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  const data = await res.json();
+
+  const floorsMap = {};
+  data.forEach(r => {
+    if (!floorsMap[r.floor_id]) {
+      floorsMap[r.floor_id] = {
+        id: r.floor_id,
+        number: r.floor_number
+      };
+    }
+  });
+
+  const div = document.getElementById('floors');
+  div.innerHTML = '';
+
+  Object.values(floorsMap).forEach(f => {
+
+    div.innerHTML += `
+      <h3>Floor ${f.number}</h3>
+      <button onclick="openFloor(${f.id})">Open</button>
+
+      ${
+        user.role !== 'USER'
+          ? `<button onclick="deleteFloor(${f.id})">Delete</button>`
+          : ''
+      }
+
+      <hr>
+    `;
+  });
+}
+
+function openFloor(floorId) {
+  window.location.href = `floor.html?floorId=${floorId}`;
+}
+
+/* ===== MODAL ===== */
+
+function openFloorModal() {
+  document.getElementById('floorModal').style.display = 'block';
+}
+
+function closeFloorModal() {
+  document.getElementById('floorModal').style.display = 'none';
+}
+
+async function submitFloor() {
+
+  if (user.role === 'USER') {
+    alert("Access denied");
+    return;
+  }
+
+  const floor_number = document.getElementById('floorNumber').value;
+  const description = document.getElementById('floorDescription').value;
+  const barriers = document.getElementById('floorBarriers').value;
+  const notes = document.getElementById('floorNotes').value;
+
+  const res = await fetch(`/api/buildings/${buildingId}/floors`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ floor_number, description, barriers, notes })
+  });
+
+  const data = await res.json();
+
+  if (res.ok) {
+    closeFloorModal();
+    loadStructure();
+  } else {
+    alert(data.message);
+  }
+}
+
+async function deleteFloor(floorId) {
+
+  if (user.role === 'USER') {
+    alert("Access denied");
+    return;
+  }
+
+  if (!confirm('Delete this floor and all its rooms?')) return;
+
+  const res = await fetch(`/api/floors/${floorId}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  const data = await res.json();
+
+  if (res.ok) {
+    loadStructure();
+  } else {
+    alert(data.message);
+  }
+}
+
+loadStructure();
+</script>
+
+</body>
+</html>

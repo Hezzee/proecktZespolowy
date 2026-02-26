@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin panel</title>
+</head>
+<body>
+
+<h1>Admin panel — User management</h1>
+
+<button onclick="goBack()">← Back</button>
+<hr>
+
+<!-- ================= USERS ================= -->
+<h2>Users</h2>
+
+<table border="1" cellpadding="6">
+  <thead>
+    <tr>
+      <th>Email</th>
+      <th>Name</th>
+      <th>Role</th>
+      <th>Status</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody id="users"></tbody>
+</table>
+
+<hr>
+
+<!-- ================= ASSIGN MANAGER ================= -->
+<h2>Assign manager to building</h2>
+
+<select id="managerSelect"></select>
+<select id="buildingSelect"></select>
+<button onclick="assignManager()">Assign</button>
+
+<p id="assignMsg"></p>
+
+<hr>
+
+<!-- ================= BUILDINGS + MANAGERS ================= -->
+<h2>Buildings and assigned managers</h2>
+<div id="buildingManagers"></div>
+
+<hr>
+
+<!-- ================= CREATE USER ================= -->
+<h2>User management</h2>
+
+<button onclick="toggleCreateUser()">➕ Add new user</button>
+
+<div id="createUserForm" style="display:none; margin-top:10px;">
+  <input id="newFirstName" placeholder="First name">
+  <input id="newLastName" placeholder="Last name"><br><br>
+
+  <input id="newEmail" placeholder="Email">
+  <input id="newPassword" placeholder="Password">
+
+  <select id="newRole">
+    <option>USER</option>
+    <option>MANAGER</option>
+    <option>ADMIN</option>
+  </select>
+
+  <button onclick="createUser()">Create</button>
+</div>
+
+<script>
+const token = localStorage.getItem('token');
+if (!token) window.location.href = '/';
+
+function goBack() {
+  window.location.href = 'dashboard.html';
+}
+
+// ================= USERS =================
+async function loadUsers() {
+  const res = await fetch('/api/users', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  if (!res.ok) {
+    alert('Access denied');
+    return;
+  }
+
+  const users = await res.json();
+  const tbody = document.getElementById('users');
+  tbody.innerHTML = '';
+
+  users.forEach(u => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${u.email}</td>
+        <td>${u.first_name || ''} ${u.last_name || ''}</td>
+
+        <td>
+          <select id="role-${u.id}">
+            <option ${u.role === 'USER' ? 'selected' : ''}>USER</option>
+            <option ${u.role === 'MANAGER' ? 'selected' : ''}>MANAGER</option>
+            <option ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
+          </select>
+          <br><br>
+          <button onclick="saveRole(${u.id})">Save role</button>
+        </td>
+
+        <td>
+          ${
+            u.status === 'ACTIVE'
+              ? '<b style="color:green">ACTIVE</b>'
+              : '<b style="color:red">BLOCKED</b>'
+          }
+        </td>
+
+        <td>
+          ${
+            u.status === 'ACTIVE'
+              ? `<button onclick="toggleStatus(${u.id}, 'BLOCKED')">Block</button>`
+              : `<button onclick="toggleStatus(${u.id}, 'ACTIVE')">Unblock</button>`
+          }
+        </td>
+      </tr>
+    `;
+  });
+}
+
+async function saveRole(userId) {
+  const role = document.getElementById(`role-${userId}`).value;
+
+  const res = await fetch(`/api/users/${userId}/role`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ role })
+  });
+
+  if (!res.ok) {
+    alert('Failed to update role');
+    return;
+  }
+
+  loadUsers();
+  loadManagers();
+  loadBuildingManagers();
+}
+
+async function toggleStatus(userId, status) {
+  const res = await fetch(`/api/users/${userId}/status`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ status })
+  });
+
+  if (!res.ok) {
+    alert('Failed to update status');
+    return;
+  }
+
+  loadUsers();
+}
+
+// ================= CREATE USER =================
+function toggleCreateUser() {
+  const form = document.getElementById('createUserForm');
+  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+async function createUser() {
+  const res = await fetch('/api/users', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      first_name: document.getElementById('newFirstName').value,
+      last_name: document.getElementById('newLastName').value,
+      email: document.getElementById('newEmail').value,
+      password: document.getElementById('newPassword').value,
+      role: document.getElementById('newRole').value
+    })
+  });
+
+  const data = await res.json();
+  alert(data.message);
+
+  loadUsers();
+  loadManagers();
+}
+
+// ================= ASSIGN MANAGER =================
+async function loadManagers() {
+  const res = await fetch('/api/users', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const users = await res.json();
+
+  const sel = document.getElementById('managerSelect');
+  sel.innerHTML = '';
+
+  users
+    .filter(u => u.role === 'MANAGER')
+    .forEach(u => {
+      sel.innerHTML += `<option value="${u.id}">${u.email}</option>`;
+    });
+}
+
+async function loadBuildings() {
+  const res = await fetch('/api/buildings', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const buildings = await res.json();
+
+  const sel = document.getElementById('buildingSelect');
+  sel.innerHTML = '';
+
+  buildings.forEach(b => {
+    sel.innerHTML += `<option value="${b.id}">${b.name}</option>`;
+  });
+}
+
+async function assignManager() {
+  const userId = document.getElementById('managerSelect').value;
+  const buildingId = document.getElementById('buildingSelect').value;
+
+  const res = await fetch(`/api/buildings/${buildingId}/managers`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ userId })
+  });
+
+  const data = await res.json();
+  document.getElementById('assignMsg').innerText = data.message;
+
+  loadBuildingManagers();
+}
+
+// ================= BUILDINGS + MANAGERS =================
+async function loadBuildingManagers() {
+  const res = await fetch('/api/buildings/with-managers', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  const data = await res.json();
+  const div = document.getElementById('buildingManagers');
+  div.innerHTML = '';
+
+  data.forEach(b => {
+    div.innerHTML += `<strong>${b.name}</strong><br>`;
+
+    if (b.managers.length === 0) {
+      div.innerHTML += '&nbsp;&nbsp;<em>No managers assigned</em><br>';
+    } else {
+      b.managers.forEach(m => {
+        div.innerHTML += `
+          &nbsp;&nbsp;• ${m.email}
+          <button onclick="unassign(${b.id}, ${m.id})">Unassign</button><br>
+        `;
+      });
+    }
+
+    div.innerHTML += '<hr>';
+  });
+}
+
+async function unassign(buildingId, managerId) {
+  if (!confirm('Unassign this manager from building?')) return;
+
+  const res = await fetch(
+    `/api/buildings/${buildingId}/managers/${managerId}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    }
+  );
+
+  const data = await res.json();
+  alert(data.message);
+
+  loadBuildingManagers();
+}
+
+// ================= INIT =================
+loadUsers();
+loadManagers();
+loadBuildings();
+loadBuildingManagers();
+</script>
+
+</body>
+</html>

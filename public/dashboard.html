@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard</title>
+</head>
+<body>
+
+<h1>Dashboard</h1>
+
+<p id="userInfo"></p>
+
+<hr>
+
+<button onclick="goBuildings()">Buildings</button>
+<button onclick="goAdmin()" id="adminBtn">Admin panel</button>
+<button onclick="logout()">Logout</button>
+
+<script>
+  function parseJwt(token) {
+    return JSON.parse(atob(token.split('.')[1]));
+  }
+
+  const token = localStorage.getItem('token');
+  if (!token) {
+    window.location.href = '/';
+  }
+
+  const user = parseJwt(token);
+  document.getElementById('userInfo').innerText =
+    `Logged as: ${user.email} (${user.role})`;
+
+  if (user.role !== 'ADMIN') {
+    document.getElementById('adminBtn').style.display = 'none';
+  }
+
+  function goBuildings() {
+    window.location.href = 'buildings.html';
+  }
+
+  function goAdmin() {
+    window.location.href = 'admin.html';
+  }
+
+  function logout() {
+    localStorage.removeItem('token');
+    window.location.href = '/';
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Buildings</title>
+</head>
+<body>
+
+<h1>Buildings </h1>
+
+<button onclick="goBack()">← Back</button>
+<hr>
+
+<ul id="list"></ul>
+<p id="message"></p>
+
+<script>
+  const API_URL = 'http://localhost:3000';
+  const token = localStorage.getItem('token');
+
+  if (!token) {
+    window.location.href = '/';
+  }
+
+  function parseJwt(token) {
+    return JSON.parse(atob(token.split('.')[1]));
+  }
+
+  const user = parseJwt(token);
+
+  function goBack() {
+    window.location.href = 'dashboard.html';
+  }
+
+  function viewStructure(id) {
+    window.location.href = `structure.html?buildingId=${id}`;
+  }
+
+  // 🔥 TEST ALARM
+  async function triggerTestAlarm(buildingId, buildingName) {
+    if (!confirm(`Send TEST alarm for building "${buildingName}"?`)) return;
+
+    try {
+      const res = await fetch(`${API_URL}/api/admin/test-alarm`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ building_id: buildingId })
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data.message || 'Failed to send test alarm');
+        return;
+      }
+
+      alert(`✅ Test alarm sent!\nEvent ID: ${data.eventId}`);
+    } catch (err) {
+      console.error(err);
+      alert('❌ Error sending test alarm');
+    }
+  }
+
+  async function loadBuildings() {
+
+    let url;
+
+    if (user.role === 'ADMIN') {
+      url = `${API_URL}/api/buildings`;
+    } 
+    else if (user.role === 'MANAGER') {
+      url = `${API_URL}/api/buildings/my`;
+    } 
+    else {
+      url = `${API_URL}/api/buildings/all`;
+    }
+
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      document.getElementById('message').innerText = data.message || 'Error';
+      return;
+    }
+
+    const ul = document.getElementById('list');
+    ul.innerHTML = '';
+
+    if (data.length === 0) {
+      ul.innerHTML = '<li>No buildings available</li>';
+      return;
+    }
+
+    data.forEach(b => {
+      const li = document.createElement('li');
+
+      li.innerHTML = `
+        <strong>${b.name}</strong><br>
+        ${b.address || ''}<br>
+
+        <button onclick="viewStructure(${b.id})">
+          View structure
+        </button>
+
+        ${
+          user.role === 'ADMIN'
+            ? `
+              <button onclick="triggerTestAlarm(${b.id}, '${b.name.replace(/'/g, "\\'")}')">
+                🚨 Test alarm
+              </button>
+            `
+            : ''
+        }
+
+        ${
+          user.role === 'MANAGER'
+            ? `
+              <button onclick="triggerTestAlarm(${b.id}, '${b.name.replace(/'/g, "\\'")}')">
+                🚨 Test alarm
+              </button>
+            `
+            : ''
+        }
+
+        <hr>
+      `;
+
+      ul.appendChild(li);
+    });
+  }
+
+  loadBuildings();
+</script>
+
+</body>
+</html>
